@@ -284,6 +284,7 @@ const dur = (s) => { s=Math.floor(s); const d=Math.floor(s/86400),h=Math.floor(s
   return d?`${d}d ${h}h`:h?`${h}h ${m}m`:`${m}m`; };
 const ago = (sec) => sec<=0?"expired":sec<60?sec+"s":sec<3600?Math.floor(sec/60)+"m":sec<86400?Math.floor(sec/3600)+"h":Math.floor(sec/86400)+"d";
 const BUDGET = 50;   // ms: what a game or a call can absorb
+const LAT_CEIL = 300;   // ms: top of the latency axis
 const latCls = (v) => !(v>0) ? "" : v<BUDGET ? "" : v<100 ? "st-warn" : "st-bad";
 const latCol = (v) => v<BUDGET ? "var(--lat)" : v<100 ? "var(--warn)" : "var(--bad)";
 
@@ -355,7 +356,11 @@ function drawChart(){
   for (const v of h.lat) if (v>latMax) latMax=v;
   for (const v of h.down) if (v>tp) tp=v;
   for (const v of h.up)   if (v>tp) tp=v;
-  scaleLat = stick(scaleLat, niceMax(Math.max(80,latMax)*1.15));
+  // One lost SYN in TCP fallback reads as ~1000 ms. Scaling to it would squash
+  // 30 s of real latency into a hairline, so the axis stops at LAT_CEIL and
+  // taller samples are clipped at the top edge, which is then labelled "+".
+  const clipped = latMax > LAT_CEIL;
+  scaleLat = clipped ? LAT_CEIL : stick(scaleLat, niceMax(Math.max(80,latMax)*1.15));
   scaleTp  = stick(scaleTp,  niceMax(Math.max(caps.dl,caps.ul,tp)*1.02 || 1));
   const px = i => x0 + (n<=1?0:i/(n-1))*(x1-x0);
   const yR = v => tB - (v/scaleTp)*(tB-tT);
@@ -383,7 +388,7 @@ function drawChart(){
     g += `<line x1="${x0}" x2="${x1}" y1="${yt}" y2="${yt}" stroke="${i?"var(--rule2)":"var(--rule)"}"/>`;
     g += `<line x1="${x0}" x2="${x1}" y1="${yl}" y2="${yl}" stroke="${i?"var(--rule2)":"var(--rule)"}"/>`;
     g += `<text class="ax" x="${x0-6}" y="${yt+3.5}" text-anchor="end">${(scaleTp*f/1e6).toFixed(scaleTp<4e6?1:0)}</text>`;
-    g += `<text class="ax" x="${x0-6}" y="${yl+3.5}" text-anchor="end">${(scaleLat*f).toFixed(0)}</text>`; }
+    g += `<text class="ax" x="${x0-6}" y="${yl+3.5}" text-anchor="end">${(scaleLat*f).toFixed(0)}${clipped&&i===2?"+":""}</text>`; }
   // shaper caps, labelled where they sit; labels are drawn last, over the data
   let lab = "";
   for (const [c,name,col] of [[caps.dl,"download cap","var(--down)"],[caps.ul,"upload cap","var(--up)"]]) if (c){
@@ -428,7 +433,7 @@ function drawHist(){
   if (!sz) return;
   if (ok.length < 20){ g.innerHTML = `<text class="ax" x="0" y="20">collecting samples</text>`; return; }
   const W = sz.w, H = sz.h, B = 18, T = 16;
-  const hi = Math.max(L.max, L.med*1.5, 40);
+  const top = Math.max(L.max, L.med*1.5, 40), hi = Math.min(LAT_CEIL, top), over = top > hi;   // last bar collects the overflow
   const N = Math.max(12, Math.min(40, Math.floor(W/9)));
   const buckets = new Array(N).fill(0);
   for (const v of ok) buckets[Math.min(N-1, Math.floor(v/hi*N))]++;
@@ -436,7 +441,7 @@ function drawHist(){
   let s = `<line x1="0" x2="${W}" y1="${H-B+.5}" y2="${H-B+.5}" stroke="var(--rule)"/>`;
   buckets.forEach((c,i)=>{ if (!c) return;
     const hh = Math.max(2, (c/peak)*(H-B-T)), mid = (i+0.5)*hi/N;
-    s += `<rect x="${(i*bw+1).toFixed(1)}" y="${(H-B-hh).toFixed(1)}" width="${Math.max(1,bw-2).toFixed(1)}" height="${hh.toFixed(1)}" fill="${latCol(mid)}" rx="1.5"><title>${(i*hi/N).toFixed(0)} to ${((i+1)*hi/N).toFixed(0)} ms: ${c} samples</title></rect>`;
+    s += `<rect x="${(i*bw+1).toFixed(1)}" y="${(H-B-hh).toFixed(1)}" width="${Math.max(1,bw-2).toFixed(1)}" height="${hh.toFixed(1)}" fill="${latCol(mid)}" rx="1.5"><title>${(i*hi/N).toFixed(0)} ${over&&i===N-1?"ms and above":`to ${((i+1)*hi/N).toFixed(0)} ms`}: ${c} samples</title></rect>`;
   });
   let lastX = -99;
   for (const [v,lab] of [[L.med,"p50"],[L.p95,"p95"],[L.p99,"p99"]]){
@@ -445,7 +450,7 @@ function drawHist(){
     if (x - lastX >= 24){ s += `<text class="ax" x="${x.toFixed(1)}" y="${T-6}" text-anchor="middle">${lab}</text>`; lastX = x; }
   }
   s += `<text class="ax" x="0" y="${H-4}">0</text>`;
-  s += `<text class="ax" x="${W}" y="${H-4}" text-anchor="end">${hi.toFixed(0)} ms</text>`;
+  s += `<text class="ax" x="${W}" y="${H-4}" text-anchor="end">${hi.toFixed(0)}${over?"+":""} ms</text>`;
   g.innerHTML = s;
   $("hist-meta").textContent = `${ok.length} samples`;
   const cell = (k,v) => `<div><div class="lab">${k}</div><b class="${latCls(v)}">${Math.round(v)}<s>ms</s></b></div>`;
@@ -675,7 +680,7 @@ function render(s){
   const pr = s.probe || {}, secs = (series.lat.length*fastMs/1000).toFixed(0);
   $("trace-title").textContent = `Throughput over latency, last ${secs} s`;
   $("chart-meta").textContent = `Latency is a ${pr.mode==="udp"?"game-style UDP echo":"TCP handshake (fallback)"} to ${pr.target||"?"} every ${pr.intervalMs||"?"} ms, marked like a game packet. `
-    + `Window min ${Math.round(L.min)} / max ${Math.round(L.max)} ms. Red ticks on the latency baseline are lost probes.`;
+    + `Window min ${Math.round(L.min)} / max ${Math.round(L.max)} ms. Red ticks on the latency baseline are lost probes${L.max>LAT_CEIL?`; samples above ${LAT_CEIL} ms are clipped at the top of the panel`:""}.`;
   if (!pollTimer) setStatus("live", true);
   markDirty();
 }
