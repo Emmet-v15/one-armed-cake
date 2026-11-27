@@ -16,6 +16,8 @@ python tools/exp.py download --reps 3      # 6 conditions: download cap sweep, 4
 python tools/analyze.py                    # tables -> paper/generated, figures -> paper/figures
 ```
 
+To sweep other caps, lengthen trials or test per-host fairness, see `python tools/exp.py --help`: `--caps "unlimited:100ms,6200:30ms"`, `--load 30`, `--streams`, and `--second-ip`/`--second-streams` for a second LAN address on the client. Download records then also carry `steady_rates`, the steady-window throughput read from the router, in total and per client address. Write such runs to their own `--out` file. `analyze.py` only reads the paper's data.
+
 The driver switches marking and caps on the router between conditions (marking off = `nft flush chain ip one_armed_cake dscp_mark`, marking on = `router-shaper mark`, caps via `tc qdisc change`), and restores the configured profile when it finishes.
 
 ## Trial design

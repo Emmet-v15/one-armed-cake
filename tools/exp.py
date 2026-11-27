@@ -22,10 +22,31 @@ Environment:
     REFLECTOR_SSH   ssh destination for that host (default: $REFLECTOR)
     ROUTER_SSH      ssh destination for the router (default: router)
     DL_URL          large file for download load (default: tele2 100 MB)
+    DL_CMD          command prefix that runs the download curls somewhere else,
+                    e.g. "wsl.exe -d Ubuntu-22.04 --" to use a Linux TCP stack
+                    from a Windows client. Windows marks its ECN-setup SYN as
+                    ECT, and Linux servers then refuse ECN (RFC 3168), so ECN
+                    tests from Windows need this.
 
 Usage:
     python exp.py upload   [--reps 5]   marking off/on x 4/16 upload streams
     python exp.py download [--reps 3]   download cap sweep, 4 streams
+
+Download options (the defaults reproduce the paper's runs):
+    --caps "unlimited:100ms,6200:30ms"  caps (kbit/s, or "unlimited") and CAKE
+                                        rtt to sweep, marking on; default is the
+                                        paper's list plus its marking-off row
+    --load 30                           seconds of load per trial (default 8)
+    --streams 4                         curl streams from this host
+    --second-ip 192.168.1.15            a second LAN address on this host; its
+    --second-streams 1                  streams count as another host, so CAKE's
+                                        per-host fairness can be measured
+
+Download records carry `goodput_mbps` (curl bytes over the whole load, slow
+start included) and `steady_rates`, read from the router over the steady
+window: `total_mbps` from ifb-down's tx counter (after CAKE; every LAN host)
+and `hosts`, per client address, from the router's nft `down` set (counted in
+FORWARD, before CAKE, so it includes packets CAKE later drops).
 
 Load-generator pitfall: on the Windows test PC used for the paper, sockets
 owned by python.exe received at ~0.45 Mbps while curl and Bun reached the full
@@ -35,6 +56,7 @@ Validate your load generator against an independent client before trusting it.
 import argparse
 import json
 import os
+import shlex
 import socket
 import statistics
 import subprocess
@@ -45,6 +67,7 @@ REFLECTOR = os.environ.get("REFLECTOR", "")
 REFLECTOR_SSH = os.environ.get("REFLECTOR_SSH", REFLECTOR)
 ROUTER_SSH = os.environ.get("ROUTER_SSH", "router")
 DL_URL = os.environ.get("DL_URL", "http://speedtest.tele2.net/100MB.zip")
+DL_CMD = shlex.split(os.environ.get("DL_CMD", ""))
 PORT, T_START, LOAD, TAIL, HZ, START_WIN = 5201, 2.0, 8.0, 2.0, 50, 1.5
 
 
@@ -66,12 +89,51 @@ def set_down(cap: str, rtt: str) -> None:
     ssh(ROUTER_SSH, f"sudo tc qdisc change dev ifb-down root cake {rate} rtt {rtt}")
 
 
+def router_sample() -> dict | None:
+    # One ssh call, so the router's clock, ifb-down's byte counter and the
+    # per-host counters are read together. The router's timestamp, not the
+    # client's, times the window: ssh setup adds a variable delay before it.
+    out = ssh(ROUTER_SSH, "date +%s.%N; cat /sys/class/net/ifb-down/statistics/tx_bytes; "
+                          "sudo nft -j list set ip one_armed_cake down")
+    try:
+        t, total, js = out.split("\n", 2)
+        hosts = {}
+        for obj in json.loads(js)["nftables"]:
+            for e in obj.get("set", {}).get("elem", []):
+                e = e.get("elem", {})
+                if "counter" in e:
+                    hosts[e["val"]] = e["counter"]["bytes"]
+        return {"t": float(t), "total": int(total), "hosts": hosts}
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def steady_rates(a: dict | None, b: dict | None, ips: list) -> dict | None:
+    if not a or not b or b["t"] <= a["t"]:
+        return None
+    dt = b["t"] - a["t"]
+    mbps = lambda x, y: (y - x) * 8 / dt / 1e6
+    return {"window_s": round(dt, 2), "total_mbps": mbps(a["total"], b["total"]),
+            "hosts": {ip: mbps(a["hosts"].get(ip, 0), b["hosts"].get(ip, 0)) for ip in ips}}
+
+
+def local_ip(dest: str) -> str:
+    # The address this host uses towards dest; no packet is sent.
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect((dest, PORT))
+        return s.getsockname()[0]
+    finally:
+        s.close()
+
+
 def pct(v: list, p: float) -> float:
     return v[min(len(v) - 1, int(len(v) * p))]
 
 
-def trial(ip: str, direction: str, streams: int) -> dict:
-    total = T_START + LOAD + TAIL
+def trial(ip: str, direction: str, streams: int, load: float = LOAD,
+          second_ip: str = "", second_streams: int = 0) -> dict:
+    total = T_START + load + TAIL
     udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     udp.settimeout(0.2)
     sent: dict = {}
@@ -95,7 +157,16 @@ def trial(ip: str, direction: str, streams: int) -> dict:
             q += 1
             time.sleep(max(0, t0 + q / HZ - time.time()))
 
-    stop = t0 + T_START + LOAD
+    stop = t0 + T_START + load
+    samples: list = []
+
+    def meter() -> None:
+        # Bracket the steady window; the second read lands before the curls'
+        # -m deadline so the load is still running when it is taken.
+        time.sleep(max(0, t0 + T_START + START_WIN - time.time()))
+        samples.append(router_sample())
+        time.sleep(max(0, stop - 1.5 - time.time()))
+        samples.append(router_sample())
 
     def upload() -> None:
         try:
@@ -112,24 +183,28 @@ def trial(ip: str, direction: str, streams: int) -> dict:
     for t in probes:
         t.start()
     time.sleep(max(0, t0 + T_START - time.time()))
-    curls, ups = [], []
+    curls, ups, meters = [], [], []
     if direction == "down":
-        curls = [subprocess.Popen(["curl", "-s", "-o", os.devnull, "-m", str(LOAD), "-w", "%{size_download}", DL_URL],
-                                  stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True)
-                 for _ in range(streams)]
+        def curl(bind: str = "") -> subprocess.Popen:
+            return subprocess.Popen([*DL_CMD, "curl", "-s", "-o", "/dev/null" if DL_CMD else os.devnull,
+                                     "-m", str(load), "-w", "%{size_download}",
+                                     *(["--interface", bind] if bind else []), DL_URL],
+                                    stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True)
+        curls = [curl() for _ in range(streams)] + [curl(second_ip) for _ in range(second_streams)]
+        meters = [threading.Thread(target=meter)]
     else:
         ups = [threading.Thread(target=upload) for _ in range(streams)]
-    for t in ups:
+    for t in ups + meters:
         t.start()
     for t in ups:
         t.join()
     got = sum(int(float(c.communicate()[0] or 0)) for c in curls)
-    for t in probes:
+    for t in probes + meters:
         t.join()
 
     res: dict = {"direction": direction, "streams": streams}
     for name, lo, hi in (("idle", 0, T_START), ("start", T_START, T_START + START_WIN),
-                         ("steady", T_START + START_WIN, T_START + LOAD)):
+                         ("steady", T_START + START_WIN, T_START + load)):
         rows = [(t, rtt.get(q)) for q, (t, _) in sent.items() if lo <= t < hi]
         ok = sorted(v for _, v in rows if v is not None)
         res[name] = {"n": len(rows), "lost": sum(1 for _, v in rows if v is None),
@@ -137,11 +212,17 @@ def trial(ip: str, direction: str, streams: int) -> dict:
                      "p95": pct(ok, .95) if ok else None, "p99": pct(ok, .99) if ok else None,
                      "max": ok[-1] if ok else None}
     if direction == "down":
-        res["goodput_mbps"] = got * 8 / LOAD / 1e6   # whole load period, ramp included
+        res["goodput_mbps"] = got * 8 / load / 1e6   # whole load period, ramp included
+        res["load_s"] = load
+        if second_streams:
+            res["second_streams"] = second_streams
+        if len(samples) == 2:
+            ips = [local_ip(ip)] + ([second_ip] if second_ip else [])
+            res["steady_rates"] = steady_rates(samples[0], samples[1], ips)
     return res
 
 
-def run(conds: list, reps: int, out: str) -> None:
+def run(conds: list, reps: int, out: str, **trial_opts) -> None:
     ip = socket.gethostbyname(REFLECTOR)
     # anchored pattern: an unanchored `pkill -f labsrv.py` also matches the
     # shell that is launching the server, and kills it
@@ -155,15 +236,21 @@ def run(conds: list, reps: int, out: str) -> None:
                 for c in conds:
                     c["setup"]()
                     time.sleep(1.5)
-                    res = trial(ip, c["direction"], c["streams"])
+                    res = trial(ip, c["direction"], c["streams"],
+                                **(trial_opts if c["direction"] == "down" else {}))
                     res.update({"cond": c["name"], "rep": r, "ts": time.time()})
                     f.write(json.dumps(res) + "\n")
                     f.flush()
                     s, st = res["start"], res["steady"]
+                    sr = res.get("steady_rates")
+                    rates = ""
+                    if sr:
+                        rates = f" | steady {sr['total_mbps']:4.2f} Mbps (" + \
+                                ", ".join(f"{h} {v:4.2f}" for h, v in sr["hosts"].items()) + ")"
                     print(f"rep {r} {c['name']:<26} idle {res['idle']['med'] or 0:5.1f} | start med {s['med'] or 0:6.1f} "
                           f"p99 {s['p99'] or 0:6.1f} lost {s['lost']:2d} | steady med {st['med'] or 0:6.1f} "
-                          f"p99 {st['p99'] or 0:6.1f} lost {st['lost']:2d} | {res.get('goodput_mbps', 0):4.2f} Mbps",
-                          flush=True)
+                          f"p99 {st['p99'] or 0:6.1f} lost {st['lost']:2d} | {res.get('goodput_mbps', 0):4.2f} Mbps"
+                          + rates, flush=True)
     finally:
         ssh(REFLECTOR_SSH, "pkill -f '^python3 /tmp/labsrv.py' || true")
         srv.terminate()
@@ -174,20 +261,39 @@ def main() -> None:
     ap.add_argument("experiment", choices=["upload", "download"])
     ap.add_argument("--reps", type=int, default=None)
     ap.add_argument("--out", default=None, help="JSON-lines output (default: results-<experiment>.jsonl)")
+    ap.add_argument("--caps", default=None,
+                    help='download: comma-separated CAP:RTT, e.g. "unlimited:100ms,6200:30ms" (marking on)')
+    ap.add_argument("--load", type=float, default=LOAD, help=f"download: seconds of load per trial (default {LOAD:g})")
+    ap.add_argument("--streams", type=int, default=4, help="download: curl streams from this host (default 4)")
+    ap.add_argument("--second-ip", default="", help="download: a second LAN address on this host for a second load")
+    ap.add_argument("--second-streams", type=int, default=1, help="download: streams bound to --second-ip (default 1)")
     a = ap.parse_args()
     if not REFLECTOR:
         ap.error("set REFLECTOR to the host running echo-server.py and labsrv.py")
+    if a.load < START_WIN + 2:
+        ap.error(f"--load must be at least {START_WIN + 2:g} s to leave a steady window")
+    trial_opts: dict = {}
     if a.experiment == "upload":
         conds = [{"name": f"up{n}-{'ef' if m else 'none'}", "direction": "up", "streams": n,
                   "setup": (lambda m=m: set_marking(m))} for n in (4, 16) for m in (False, True)]
     else:
-        caps = [("unlimited", "100ms"), ("5300", "30ms"), ("5100", "30ms"), ("4800", "30ms"), ("4500", "30ms")]
-        conds = [{"name": f"down-{cap}-rtt{rtt}-ef", "direction": "down", "streams": 4,
+        if a.caps:
+            caps = [tuple(x.strip().split(":")) for x in a.caps.split(",") if x.strip()]
+            if not caps or not all(len(c) == 2 and (c[0] == "unlimited" or c[0].isdigit()) and c[1] for c in caps):
+                ap.error('--caps wants CAP:RTT pairs, e.g. "unlimited:100ms,6200:30ms"')
+        else:
+            caps = [("unlimited", "100ms"), ("5300", "30ms"), ("5100", "30ms"), ("4800", "30ms"), ("4500", "30ms")]
+        tag = f"-2host{a.second_streams}" if a.second_ip else ""
+        conds = [{"name": f"down-{cap}-rtt{rtt}-ef{tag}", "direction": "down", "streams": a.streams,
                   "setup": (lambda cap=cap, rtt=rtt: (set_marking(True), set_down(cap, rtt)))} for cap, rtt in caps]
-        conds.append({"name": "down-4500-rtt30ms-none", "direction": "down", "streams": 4,
-                      "setup": lambda: (set_marking(False), set_down("4500", "30ms"))})
+        if not a.caps:
+            conds.append({"name": f"down-4500-rtt30ms-none{tag}", "direction": "down", "streams": a.streams,
+                          "setup": lambda: (set_marking(False), set_down("4500", "30ms"))})
+        trial_opts = {"load": a.load, "second_ip": a.second_ip,
+                      "second_streams": a.second_streams if a.second_ip else 0}
     try:
-        run(conds, a.reps or (5 if a.experiment == "upload" else 3), a.out or f"results-{a.experiment}.jsonl")
+        run(conds, a.reps or (5 if a.experiment == "upload" else 3), a.out or f"results-{a.experiment}.jsonl",
+            **trial_opts)
     finally:
         set_marking(True)
         # put the router back on its configured profile
