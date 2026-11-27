@@ -81,6 +81,12 @@ Everything is created with `nft add`, which leaves an existing table, set or cha
 
 `router-shaper stop` removes only the qdiscs, so the LAN keeps routing, unshaped. `router-shaper down` also deletes the table and turns forwarding off.
 
+## ECN for Windows clients
+
+On a slow line, TCP's congestion signal is expensive. At about 6 Mbit/s and 20 ms RTT the whole pipe holds about 10 packets, so each download flow runs with a window of 2–3 packets, and loss-based TCP needs a high loss rate to stay there. On the reference line CAKE dropped 12–19% of download packets at a cap. In `ingress` mode each drop is capacity the DSL line already spent, so a cap delivered only about 80% of its value. ECN replaces those drops with marks: with it, drops fell to 0.5–3% and delivered throughput rose 22–33% at the same latency (2026-11-27).
+
+ECN has to be negotiated end to end, and Windows can't do it with Linux servers on its own. With ECN enabled (`netsh int tcp set global ecncapability=enabled`), Windows sends ECE+CWR in its SYN but also marks the SYN's IP header ECT(0), and Linux refuses ECN from an ECT SYN because RFC 3168 says a SYN is not-ECT. `router-shaper` therefore rewrites the ECN field of LAN SYNs to not-ECT (chain `syn_ecn`, setting `SYN_ECN_FIX`), leaving the TCP request alone. With that, 8 of 9 servers tried negotiated ECN with a Windows PC, Steam's CDNs among them. Apple devices negotiate ECN by default. Android and other stacks that never ask for ECN can't be helped from the box.
+
 ## Fairness
 
 Each host gets an equal share, and each host's flows share fairly among themselves. An earlier mode that favoured one host, marking everyone else CS1 into the Bulk tin, measured worse for *every* host, including the favoured one: the Bulk tin's long AQM target (161 ms up at these rates) let demoted traffic build a standing queue in the shared bottleneck. It has been removed.

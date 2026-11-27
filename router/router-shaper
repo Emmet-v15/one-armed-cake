@@ -15,6 +15,8 @@ CONF=/etc/router-shaper.conf
 #   GAME_TCP      Minecraft Java 25565
 NOT_GAME_UDP=${NOT_GAME_UDP-443, 9993, 19294-19344, 41641, 51820}
 GAME_TCP=${GAME_TCP-25565}
+# Clear the ECT mark on SYNs leaving the LAN (see syn_ecn()). "no" turns it off.
+SYN_ECN_FIX=${SYN_ECN_FIX-yes}
 TC=/usr/sbin/tc
 IP=/usr/sbin/ip
 NFT=/usr/sbin/nft
@@ -133,6 +135,25 @@ mark() {
     $NFT flush chain ip $TABLE output
     $NFT add rule ip $TABLE output ip daddr 1.1.1.1 tcp dport 443 counter ip dscp set af41
     $NFT add rule ip $TABLE output udp dport 5201 counter ip dscp set af41
+    syn_ecn
+}
+
+# Let ECN work for Windows clients. With ECN enabled, Windows asks for it
+# (ECE+CWR in the SYN) but also marks the SYN's IP header ECT(0), and Linux
+# servers refuse ECN from an ECT SYN (RFC 3168 says a SYN is not-ECT). Clearing
+# that one field on LAN SYNs leaves the request intact, and the servers accept:
+# measured 2026-11-27, 8 of 9 (Steam's Cloudflare and Akamai CDNs among them).
+# ECN matters on this line because the bandwidth-delay product is tiny: at a
+# 5100 kbit download cap CAKE dropped 17% of packets, and in ingress mode every
+# drop is line capacity already spent. With ECN marks instead, drops fell to 3%
+# and one Windows PC's throughput rose 27% at the same latency. Own chain, so
+# exp.py's marking-off flush of dscp_mark leaves it alone.
+syn_ecn() {
+    $NFT add chain ip $TABLE syn_ecn '{ type filter hook forward priority mangle; policy accept; }'
+    $NFT flush chain ip $TABLE syn_ecn
+    [ "$SYN_ECN_FIX" = "no" ] && return 0
+    $NFT add rule ip $TABLE syn_ecn ip saddr $LAN_SUBNET tcp flags \& '(syn|ack)' == syn \
+        ip ecn != not-ect counter ip ecn set not-ect comment '"syn not-ect"'
 }
 
 stop() {
@@ -191,7 +212,7 @@ case "$1" in
     down)  stop; net_down ;;
     restart) stop; start ;;
     # Rewrite the game-marking rules from the config, without touching the qdiscs.
-    mark) mark; echo "marking: game udp, not ports $NOT_GAME_UDP; game tcp ${GAME_TCP:-none}" ;;
+    mark) mark; echo "marking: game udp, not ports $NOT_GAME_UDP; game tcp ${GAME_TCP:-none}; syn ecn fix $SYN_ECN_FIX" ;;
     profile)
         want=$2; [ "$want" = "shaped" ] && want=gaming   # old name
         case "$want" in

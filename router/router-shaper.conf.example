@@ -50,3 +50,11 @@ LAN_SUBNET=192.168.1.0/24
 # ports on either end of the flow, as an nftables list, empty turns a rule off.
 #NOT_GAME_UDP="443, 9993, 19294-19344, 41641, 51820"   # QUIC, ZeroTier, Discord, Tailscale, WireGuard
 #GAME_TCP="25565"                                       # Minecraft Java
+
+# ------------------------------------------------------------------ ecn -----
+# Windows marks its ECN-setup SYN as ECT, so Linux servers refuse ECN. The box
+# clears that mark on LAN SYNs; Windows PCs still need ECN turned on once:
+#   netsh int tcp set global ecncapability=enabled   (elevated)
+# On a slow line ECN replaces most of CAKE's drops with marks: see
+# docs/architecture.md. "no" turns the SYN rewrite off.
+#SYN_ECN_FIX=yes
