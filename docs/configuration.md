@@ -18,6 +18,7 @@
 | `LAN_SUBNET` | `192.168.1.0/24` | Used by the tc filters and the classifier. |
 | `NOT_GAME_UDP` | `443, 9993, 19294-19344, 41641, 51820` | Optional. UDP ports (either end) that are *not* games: QUIC, ZeroTier, Discord, Tailscale, WireGuard. Every other UDP flow is marked as a game (Video tin). Empty marks all UDP. |
 | `GAME_TCP` | `25565` | Optional. TCP ports (either end) that are games: Minecraft Java. Empty turns it off. |
+| `PORT_FORWARDS` | `udp/41641=192.168.1.128` | Optional. Inbound ports passed on to a LAN host, space-separated `proto/port=host`. The ISP router must forward the same port to this box, since the box is a second NAT. Applied on `start`/`restart`. |
 | `SYN_ECN_FIX` | `yes` | Optional. Clear the ECT mark on TCP SYNs from the LAN so Linux servers accept ECN from Windows clients ([architecture](architecture.md#ecn-for-windows-clients)). `no` turns it off. |
 
 ## Choosing rates

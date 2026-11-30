@@ -81,17 +81,45 @@ net_up() {
 add table ip $TABLE
 add set ip $TABLE up   { type ipv4_addr; size 512; flags dynamic; counter; }
 add set ip $TABLE down { type ipv4_addr; size 512; flags dynamic; counter; }
+add chain ip $TABLE prerouting  { type nat hook prerouting priority dstnat; policy accept; }
 add chain ip $TABLE postrouting { type nat hook postrouting priority srcnat; policy accept; }
 add chain ip $TABLE dscp_mark { type filter hook forward priority mangle; policy accept; }
 add chain ip $TABLE account { type filter hook forward priority filter; policy accept; }
 add chain ip $TABLE output  { type filter hook output priority mangle; policy accept; }
+flush chain ip $TABLE prerouting
 flush chain ip $TABLE postrouting
 flush chain ip $TABLE account
 add rule ip $TABLE postrouting oifname "$WAN_IF" ip saddr $LAN_SUBNET ip daddr != $LAN_SUBNET masquerade
 add rule ip $TABLE account ip saddr $LAN_SUBNET update @up   { ip saddr }
 add rule ip $TABLE account ip daddr $LAN_SUBNET update @down { ip daddr }
 EOF
+    forwards
     mark
+}
+
+# Inbound port forwards, for a LAN host that must accept unsolicited packets
+# (Tailscale direct connections, a game server). The box masquerades the LAN,
+# so it is a second NAT behind the ISP router: the ISP router forwards the port
+# to this box, and this rewrites it on to the LAN host. Only packets from
+# outside the LAN, addressed to the box itself, are rewritten, so LAN hosts
+# talking to the box on the same port are untouched. Replies need no rule:
+# conntrack reverses the rewrite, and the LAN host already routes via the box.
+# The ISP router should forward the port to this box's own port of the same
+# number, so it too keeps the port on outbound packets.
+forwards() {
+    local f proto port host
+    for f in $PORT_FORWARDS; do
+        proto=${f%%/*}; port=${f#*/}; port=${port%%=*}; host=${f#*=}
+        case "$proto" in tcp|udp) ;; *) echo "PORT_FORWARDS: bad entry '$f' (want proto/port=host)" >&2; return 1 ;; esac
+        $NFT add rule ip $TABLE prerouting iifname "$WAN_IF" ip saddr != $LAN_SUBNET \
+            fib daddr type local $proto dport $port counter dnat to $host comment "\"forward $f\""
+        # Keep the port on the way out too. Plain masquerade may pick another
+        # source port, and a host that learns its public address from outside
+        # (Tailscale's STUN) then advertises a port nothing forwards. Inserted
+        # ahead of the LAN masquerade rule, which would otherwise match first.
+        $NFT insert rule ip $TABLE postrouting oifname "$WAN_IF" ip saddr $host ip daddr != $LAN_SUBNET \
+            $proto sport $port counter masquerade to :$port comment "\"forward $f\""
+    done
 }
 
 # Remove routing entirely: after this the box no longer forwards for the LAN.

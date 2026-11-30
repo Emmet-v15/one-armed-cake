@@ -42,6 +42,12 @@ ACK=yes
 WAN_IF=eth0
 LAN_SUBNET=192.168.1.0/24
 
+# --------------------------------------------------------- port forwards ----
+# Inbound ports passed on to a LAN host, as proto/port=host, space-separated.
+# The ISP router must forward the same port to this box first (double NAT).
+# Example: Tailscale direct connections to one PC.
+#PORT_FORWARDS="udp/41641=192.168.1.128"
+
 # ------------------------------------------------------------- games --------
 # Games go in CAKE's Video tin, served ahead of everything else up to 50% of the
 # link. A game is every UDP flow except the ports below, plus Minecraft Java's
