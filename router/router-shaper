@@ -15,6 +15,9 @@ CONF=/etc/router-shaper.conf
 #   GAME_TCP      Minecraft Java 25565
 NOT_GAME_UDP=${NOT_GAME_UDP-443, 9993, 19294-19344, 41641, 51820}
 GAME_TCP=${GAME_TCP-25565}
+#   GAME_RELAY    hosts whose TCP 443 is a tunnel carrying game traffic (the
+#                 Tailscale DERP relay, when peers can't connect directly)
+GAME_RELAY=${GAME_RELAY-}
 # Clear the ECT mark on SYNs leaving the LAN (see syn_ecn()). "no" turns it off.
 SYN_ECN_FIX=${SYN_ECN_FIX-yes}
 TC=/usr/sbin/tc
@@ -157,6 +160,10 @@ mark() {
     if [ -n "$GAME_TCP" ]; then
         $NFT add rule ip $TABLE dscp_mark tcp dport "{ $GAME_TCP }" counter ip dscp set af41 comment '"game tcp up"'
         $NFT add rule ip $TABLE dscp_mark tcp sport "{ $GAME_TCP }" counter ip dscp set af41 comment '"game tcp down"'
+    fi
+    if [ -n "$GAME_RELAY" ]; then
+        $NFT add rule ip $TABLE dscp_mark ip daddr "{ $GAME_RELAY }" tcp dport 443 counter ip dscp set af41 comment '"game relay up"'
+        $NFT add rule ip $TABLE dscp_mark ip saddr "{ $GAME_RELAY }" tcp sport 443 counter ip dscp set af41 comment '"game relay down"'
     fi
     # The dashboard's own latency probes go in the game tin too, so it reports
     # the latency a game gets, not what bulk sees.

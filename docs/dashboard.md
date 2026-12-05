@@ -5,12 +5,12 @@ A single Bun process (`dashboard/server.ts`) serving one page (`dashboard/index.
 ## What it shows
 
 - **Header:** connection state, uptime, load, CPU temperature (where the hardware reports one), memory, the **Gaming / Max throughput** switch, and badges (fair split, ack-filter, ICMP discard rate, interface errors).
-- **Hero tiles:** latency (current, jitter, p95; coloured against a 50 ms budget), download and upload rate with peak and cap.
-- **Stat strip:** CAKE queue delay per direction, CAKE drop rate, probe loss, wire rate on `WAN_IF` (in plus out, since every byte crosses twice), active devices, tracked connections.
-- **Latency and throughput chart:** 30 s at 20 Hz on a shared time axis, latency on the left, Mbit/s on the right, with dashed shaper caps, a 50 ms line, and red ticks for lost probes.
+- **Verdict and readouts:** one sentence saying whether latency is holding while the line is loaded, then latency (current, jitter, p95 and the quiet-line floor; flagged against a 50 ms budget) and the download and upload rates, each with a bar showing how much of its cap is in use.
+- **Throughput over latency:** 30 s at 20 Hz in two panels on one time axis, Mbit/s above and latency below, so each measure has its own scale. Dashed lines mark the shaper caps and the 50 ms budget, red ticks mark lost probes, and hovering reads out all three values at that moment.
+- **Stat strip:** CAKE queue delay per direction, CAKE drop rate, packet loss on the probe, wire rate on `WAN_IF` (in plus out, since every byte crosses twice), active devices, tracked connections.
 - **Latency spread:** histogram with p50, p95 and p99 markers.
 - **Devices:** sorted by current throughput (smoothed so rows don't jump), with live down/up rates, a bar showing the share of the line in use, a 60 s graph on a scale shared across devices, and 60 s peaks. Hover a row for its MAC, lease and data transferred. Hosts that don't answer ARP are folded into "stale addresses".
-- **Queue and AQM:** per-direction shaped rate, queue delay, drops, ECN marks, ACKs thinned, flow counts, buffer use, and per-tin average/peak delay.
+- **Queue and traffic classes:** per-direction shaped rate, queue delay, drops, ECN marks, ACKs thinned, flow counts, buffer use, and average/peak delay per traffic class (games in the Video tin, everything else in Best Effort).
 
 ## Latency probe
 

@@ -32,10 +32,10 @@ commands, `-WhatIf` prints what one would run.
   - `netmon-tunnel.service`: reverse SSH tunnel to empire for the public view.
 - **empire:** `homenet-echo.service` (UDP echo on 5201, the dashboard's latency probe) and
   `netmon-relay.service` (127.0.0.1:3091) behind nginx at https://homenet.v15.studio.
-- **The box differs from main** (as of 2026-12-05; `status` shows it): `router-shaper` is main
-  plus a live-only `GAME_RELAY` setting (DERP relay TCP 443 marked AF41; not in git, see
-  docs/research/gaming-vs-max-2026-11-27.md), and `/opt/netmon/index.html` is the tip of the
-  tag `archive/dashboard-redesign`, not main's. A deploy from main would undo both.
+- **Main equals live** (2026-12-05): every file the installer puts on the box matches main,
+  including `GAME_RELAY` (taken from the box) and the redesigned dashboard (from the tag
+  `archive/dashboard-redesign`). `status` shows `same` for each; a `DIFFERS` means someone
+  changed the box or main since.
 - An agent never starts, stops, restarts, reconfigures or reinstalls anything on the box or on
   empire. Read-only inspection over ssh is fine.
 

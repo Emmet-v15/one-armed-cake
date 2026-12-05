@@ -56,6 +56,11 @@ LAN_SUBNET=192.168.1.0/24
 # ports on either end of the flow, as an nftables list, empty turns a rule off.
 #NOT_GAME_UDP="443, 9993, 19294-19344, 41641, 51820"   # QUIC, ZeroTier, Discord, Tailscale, WireGuard
 #GAME_TCP="25565"                                       # Minecraft Java
+# Hosts whose TCP 443 is a tunnel carrying games, marked as games in both
+# directions: a Tailscale DERP relay, for tailnet peers that can't connect
+# directly. The tunnel also carries other tailnet traffic; past the Video tin's
+# 50% share it loses priority, as any game does. Off unless set.
+#GAME_RELAY="203.0.113.7"
 
 # ------------------------------------------------------------------ ecn -----
 # Windows marks its ECN-setup SYN as ECT, so Linux servers refuse ECN. The box
