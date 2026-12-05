@@ -1,7 +1,5 @@
 # one-armed-cake
 
-[![CI](https://github.com/Emmet-v15/one-armed-cake/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Emmet-v15/one-armed-cake/actions/workflows/ci.yml)
-
 **Game-grade latency on a slow DSL line, using a small Linux box (a Raspberry Pi, an old laptop, a VM) that sits *beside* the ISP router, not in front of it.**
 
 > **In 30 seconds**
@@ -107,7 +105,7 @@ Design, measurements and verification by Emmet, on the testbed described in the 
 
 ## Development
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the checks that exist; there is no unit-test suite. It syntax-checks the shell scripts and runs ShellCheck at error severity, byte-compiles the Python tools, bundles the dashboard with Bun to catch TypeScript syntax errors, and regenerates `paper/generated/` from `data/` with `tools/analyze.py`, failing if any committed table or number differs. To build the paper locally: `cd paper && latexmk -pdf paper.tex`.
+`.\one-armed-cake.ps1 test` (PowerShell) runs the checks that exist; there is no unit-test suite. It syntax-checks the shell scripts and runs ShellCheck at error severity if it is installed, compiles the Python tools, bundles the dashboard and relay with Bun to catch TypeScript syntax errors, and regenerates `paper/generated/` from `data/` with `tools/analyze.py`, failing if any committed table or number differs. To build the paper locally: `cd paper && latexmk -pdf paper.tex`.
 
 ## License
 
