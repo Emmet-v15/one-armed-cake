@@ -6,10 +6,9 @@
 
 | key | example | meaning |
 |---|---|---|
-| `PROFILE` | `gaming` | `gaming` caps download at `DL_RATE`; `max` leaves it unshaped. Written by `router-shaper profile`. |
-| `MAX_UNSHAPE_UPLOAD` | `no` | In `max`, also remove the upload cap. |
+| `PROFILE` | `gaming` | `gaming` caps download at `DL_RATE` and upload at `UL_RATE`; `max` leaves both directions unshaped. Written by `router-shaper profile`. |
 | `DL_RATE` | `4500kbit` | Download cap in `gaming` (wire rate, including overhead). |
-| `UL_RATE` | `1800kbit` | Upload cap, both profiles. |
+| `UL_RATE` | `1800kbit` | Upload cap in `gaming`. |
 | `RTT` | `100ms` | CAKE `rtt`, which sets CoDel's interval. Upload always; download in `max`. |
 | `GAMING_RTT` | `30ms` | Download `rtt` in `gaming`. |
 | `OVERHEAD` | `overhead 34 mpu 68 ptm` | CAKE link-layer compensation. |

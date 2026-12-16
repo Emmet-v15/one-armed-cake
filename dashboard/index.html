@@ -204,7 +204,7 @@
 <div class="bar2">
   <div class="mode" id="mode" role="group" aria-label="Shaper profile">
     <button data-p="gaming" title="Download capped below line speed so CAKE keeps the queue short">Gaming</button>
-    <button data-p="max" title="Download unshaped: full speed, latency rises when the line is busy">Max throughput</button>
+    <button data-p="max" title="Both directions unshaped: full speed, latency rises when the line is busy">Max throughput</button>
   </div>
   <span class="mode-note" id="mode-note"></span>
   <div class="badges" id="badges"></div>
@@ -557,9 +557,9 @@ function renderMode(s){
     b.classList.toggle("on", b.dataset.p === cur); b.setAttribute("aria-pressed", b.dataset.p === cur);
     b.disabled = !!modePending || !!s.readOnly; }
   const dl = s.download||{};
-  $("mode-note").textContent = s.readOnly ? `read-only view · ${cur === "max" ? "download unshaped" : `download capped at ${mbps(dl.shapedBps)} Mbps`}`
+  $("mode-note").textContent = s.readOnly ? `read-only view · ${cur === "max" ? "unshaped both ways" : `download capped at ${mbps(dl.shapedBps)} Mbps`}`
     : modePending ? "switching…"
-    : cur === "max" ? "download unshaped · latency rises when the line is busy"
+    : cur === "max" ? "unshaped both ways · latency rises when the line is busy"
     : `download capped at ${mbps(dl.shapedBps)} Mbps · keeps loaded latency near idle`;
 }
 document.getElementById("mode").addEventListener("click", async (e)=>{

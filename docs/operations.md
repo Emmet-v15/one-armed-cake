@@ -4,7 +4,7 @@
 
 ```bash
 router-shaper profile gaming       # low latency under load
-router-shaper profile max          # full download speed, latency rises under load
+router-shaper profile max          # full speed both directions, latency rises under load
 router-shaper status               # CAKE stats, per tin
 systemctl status router-shaper netmon
 journalctl -u netmon -n 50

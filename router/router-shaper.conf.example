@@ -7,20 +7,15 @@
 #
 #   gaming  Cap download at DL_RATE, below line capacity, so the queue forms in
 #           CAKE (kept short) instead of in the ISP's DSLAM buffer.
-#   max     No download cap. Highest throughput; under download load the queue
+#   max     No cap either direction. Highest throughput; under load the queue
 #           sits upstream at the DSLAM, where nothing on this box can reach it.
 #
 # Measured (paper, Table 3): 4-stream download, game-style UDP probe, steady
 # state: max 161-174 ms median / 4.3 Mbps; gaming 18-19 ms median / 2.8-3.0 Mbps.
 PROFILE=gaming
 
-# In max, also lift the upload cap? Unshaping upload gains little (the cap sits
-# ~10% under the upstream sync rate) and upload saturation is what produces the
-# worst bufferbloat on asymmetric lines. Leave "no" unless you have measured.
-MAX_UNSHAPE_UPLOAD=no
-
 # ------------------------------------------------------------------ rates ----
-# DL_RATE applies in gaming only; UL_RATE in both profiles.
+# DL_RATE and UL_RATE apply in gaming only; max leaves both directions unshaped.
 # Find DL_RATE by sweeping (tools/exp.py download): pick the highest cap whose
 # p99 stays flat, then back off ~10% because DSL capacity drifts.
 DL_RATE=4500kbit

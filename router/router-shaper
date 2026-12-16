@@ -44,18 +44,14 @@ rates() {
 RTT_DL=$RTT
 if [ "$PROFILE" = "max" ]; then
     RATE_DL="unlimited"
-    # Upload stays shaped by default even in max, because the two directions are
-    # not symmetric here:
-    #   - unshaping DOWNLOAD is where the throughput is: 5.06 vs 3.78 Mbps (+34%)
-    #   - unshaping UPLOAD can win at most ~0.2 Mbps (sync is 2000 kbps, cap is
-    #     1800) while upload saturation is what produced the original +433 ms
-    #     bufferbloat this whole box exists to fix.
-    # So it is nearly free to keep. Set MAX_UNSHAPE_UPLOAD=yes to lift it too.
-    if [ "$MAX_UNSHAPE_UPLOAD" = "yes" ]; then
-        RATE_UL="unlimited"
-    else
-        RATE_UL="bandwidth $UL_RATE"
-    fi
+    # Upload is unshaped the same way, so max means full speed in both
+    # directions. CAKE still runs on ifb-up for flow isolation and statistics;
+    # it just stops being the bottleneck. The tradeoff: upload saturation is the
+    # worst source of bufferbloat on this asymmetric line, so under sustained
+    # upload contention the +433 ms spikes this box exists to fix can return.
+    # gaming is the profile that holds them. Lifting the upload cap wins at most
+    # ~0.2 Mbps (sync ~2000 kbps vs the 1800 cap).
+    RATE_UL="unlimited"
 else
     # gaming (or the old name "shaped"): cap below line capacity so the queue
     # lives in CAKE, where it is kept short, instead of at the DSLAM.
