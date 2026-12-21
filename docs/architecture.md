@@ -41,7 +41,7 @@ Download does not need `nat`: inbound NAT is reversed in PREROUTING, long before
 | `gaming` | `bandwidth $DL_RATE` | `bandwidth $UL_RATE` | `$GAMING_RTT` (30 ms) |
 | `max` | `unlimited` | `unlimited` | `$RTT` (100 ms) |
 
-In `max`, CAKE still runs in both directions (flow isolation and statistics) but is never the bottleneck, so under load the queue forms in the DSLAM's buffer. `max` unshapes upload too: on an asymmetric line, upload saturation causes the worst bufferbloat, so this trades latency under sustained upload load for the last ~10% of the sync rate (at most ~0.2 Mbit/s over the `UL_RATE` cap). `gaming` keeps both caps and holds that latency down.
+In `max`, CAKE still runs in both directions (flow isolation and statistics) but is never the bottleneck, so under load the queue forms in the DSLAM's buffer. `max` unshapes upload too: on an asymmetric line, upload saturation causes the worst bufferbloat, so this trades latency under sustained upload load for the last ~10% of the upstream rate that `UL_RATE` leaves unused. `gaming` keeps both caps and holds that latency down.
 
 `router-shaper profile X` switches with `tc qdisc change`, which changes only the rate and `rtt` on the running qdiscs. Queued packets, counters and every other option are kept, so a game running during the switch sees no hitch. A cold start (`router-shaper start`, or boot) builds everything from the config.
 

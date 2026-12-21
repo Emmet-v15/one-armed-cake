@@ -70,7 +70,10 @@ dies, the fix is to re-enable the ISP router's DHCP ([docs/operations.md](docs/o
 - LF line endings everywhere (`.gitattributes`): a CRLF in a shebang breaks the box.
 - SD-card writes stay under 10 GB/year: `/tmp` is tmpfs, journald is volatile. Don't
   re-investigate wear.
-- Line capacity drifts (2.3–5.9 Mbit/s); re-measure at the wire before retuning rates.
+- Line capacity drifts, and the line has been upgraded: about 32 down / 5.9 up Mbit/s measured at
+  the box on 2026-12-21, against ~5.9/2.0 sync for the paper's reference line. The live caps
+  (`DL_RATE=26500kbit`, `UL_RATE=5400kbit`) are estimates from that one measurement, not a sweep.
+  Re-measure at the wire before retuning rates.
 
 ## Off-limits
 
