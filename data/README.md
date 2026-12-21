@@ -10,6 +10,13 @@ Raw per-trial results from `tools/exp.py`, one JSON object per line. `tools/anal
 
 Line: VDSL2 (PTM), ~5.9 Mbit/s down / 2.0 Mbit/s up sync; upload capped at 1800 kbit/s in all trials. Measured 2026-09-24/25 (UTC+1).
 
+Later runs, not used by the paper:
+
+| file | contents |
+|---|---|
+| `results-download-2026-12.jsonl` | 24 trials after the line upgrade (~32/6 Mbit/s): 6 download caps × 4 repetitions, 30 s load, upload unshaped. Write-up: [`docs/research/line-upgrade-sweep-2026-12-21.md`](../docs/research/line-upgrade-sweep-2026-12-21.md) |
+| `results-upload-2026-12.jsonl` | 24 trials, same day: 6 upload caps × 4 repetitions, 30 s load, download unshaped. Conditions `up{N}-{cap}-rtt{R}-ef`. Same write-up |
+
 ## Record format
 
 ```json

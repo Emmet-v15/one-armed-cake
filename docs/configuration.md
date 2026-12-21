@@ -7,8 +7,8 @@
 | key | example | meaning |
 |---|---|---|
 | `PROFILE` | `gaming` | `gaming` caps download at `DL_RATE` and upload at `UL_RATE`; `max` leaves both directions unshaped. Written by `router-shaper profile`. |
-| `DL_RATE` | `4500kbit` | Download cap in `gaming` (wire rate, including overhead). |
-| `UL_RATE` | `1800kbit` | Upload cap in `gaming`. |
+| `DL_RATE` | `25500kbit` | Download cap in `gaming` (wire rate, including overhead). |
+| `UL_RATE` | `5400kbit` | Upload cap in `gaming`. |
 | `RTT` | `100ms` | CAKE `rtt`, which sets CoDel's interval. Upload always; download in `max`. |
 | `GAMING_RTT` | `30ms` | Download `rtt` in `gaming`. |
 | `OVERHEAD` | `overhead 34 mpu 68 ptm` | CAKE link-layer compensation. |
@@ -23,13 +23,15 @@
 
 ## Choosing rates
 
-**Upload.** Set `UL_RATE` about 10% below the upstream sync rate from your modem's status page. Upload is usually the easier direction: the box is the sender's first hop, so shaping there is exact.
+**Upload.** Set `UL_RATE` about 10% below the upstream sync rate from your modem's status page, or sweep it with `tools/exp.py upload --caps ...`. Upload is usually the easier direction: the box is the sender's first hop, so shaping there is exact.
 
 **Download.** Shaping download at the receiving end only works if the cap is below what the line actually delivers, and DSL capacity drifts. Measure rather than guess:
 
 1. Set `PROFILE=gaming` and run `tools/exp.py download` (see [measurement](measurement.md)).
 2. Find the knee: the highest cap where **steady p99** stays low. On the reference line, 5300 kbit/s behaved like no cap (p99 219 ms), 5100 was bimodal, and 4800 was controlled.
 3. Back off about 10% for drift. The reference line uses 4500 kbit/s: steady median 18 ms, p99 26 ms.
+
+After the owner's line was upgraded to about 32/6 Mbit/s, the December 2026 sweep put the knees at 27000 kbit/s down and 5700 up. The live config backs off about 5% from each: `DL_RATE=25500kbit`, `UL_RATE=5400kbit` ([results](research/line-upgrade-sweep-2026-12-21.md)).
 
 Going further below the knee does not improve latency; it only costs throughput.
 

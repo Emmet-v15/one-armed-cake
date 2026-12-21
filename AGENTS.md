@@ -72,7 +72,8 @@ dies, the fix is to re-enable the ISP router's DHCP ([docs/operations.md](docs/o
   re-investigate wear.
 - Line capacity drifts, and the line has been upgraded: about 32 down / 5.9 up Mbit/s measured at
   the box on 2026-12-21, against ~5.9/2.0 sync for the paper's reference line. The live caps
-  (`DL_RATE=26500kbit`, `UL_RATE=5400kbit`) are estimates from that one measurement, not a sweep.
+  (`DL_RATE=25500kbit`, `UL_RATE=5400kbit`) come from that day's sweep
+  ([docs/research/line-upgrade-sweep-2026-12-21.md](docs/research/line-upgrade-sweep-2026-12-21.md)).
   Re-measure at the wire before retuning rates.
 
 ## Off-limits

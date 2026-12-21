@@ -16,10 +16,12 @@ PROFILE=gaming
 
 # ------------------------------------------------------------------ rates ----
 # DL_RATE and UL_RATE apply in gaming only; max leaves both directions unshaped.
-# Find DL_RATE by sweeping (tools/exp.py download): pick the highest cap whose
-# p99 stays flat, then back off ~10% because DSL capacity drifts.
-DL_RATE=4500kbit
-UL_RATE=1800kbit
+# Find them by sweeping (tools/exp.py download/upload --caps): pick the highest
+# cap whose latency stays flat, then back off ~5% because DSL capacity drifts.
+# These are the owner's line after its December 2026 upgrade (~33/6.4 Mbit/s in
+# CAKE's units); the paper's reference line used 4500kbit / 1800kbit.
+DL_RATE=25500kbit
+UL_RATE=5400kbit
 
 # CAKE's rtt parameter (sets CoDel's interval). GAMING_RTT applies to download
 # in gaming only: a shorter interval reacts to a ramping flow sooner.
