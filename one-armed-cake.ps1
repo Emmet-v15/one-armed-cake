@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $bash = Join-Path $env:ProgramFiles 'Git\bin\bash.exe' # Git Bash: `bash` on PATH is WSL's
-$box = 'homenet' # the Pi, an ssh alias (192.168.1.2)
+$box = 'homenet' # the Pi, an ssh alias
 $confirmed = $PSBoundParameters.ContainsKey('Confirm') -and [bool]$PSBoundParameters['Confirm']
 
 # Repo file -> where install.sh puts it on the box.

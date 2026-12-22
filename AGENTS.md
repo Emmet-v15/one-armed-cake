@@ -1,4 +1,4 @@
-# one-armed-cake — agent guidelines
+# one-armed-cake: agent guidelines
 
 A one-armed CAKE router that fixes bufferbloat on the owner's VDSL2 line: a Raspberry Pi 4B on
 one LAN port of the ISP router hands itself out as the gateway over DHCP and shapes both
@@ -17,27 +17,18 @@ commands, `-WhatIf` prints what one would run.
 | test | `.\one-armed-cake.ps1 test`: what the old CI ran, locally and quietly. `bash -n` on `install.sh` and `router/router-shaper` (Git Bash), ShellCheck at error severity if installed (skipped otherwise, never downloaded), a compile of `tools/*.py` and `echo/*.py`, `tools/analyze.py` on a temp copy of `data/` with its tables diffed against `paper/generated/`, and `bun build` of `dashboard/server.ts` and `relay/relay.ts` into a temp dir. A few seconds |
 | build | the paper: `cd paper; latexmk -pdf paper.tex`. Tables and numbers: `python tools/analyze.py` (rewrites `paper/generated/` and `paper/figures/`) |
 | deploy | `.\one-armed-cake.ps1 deploy -Confirm`, only on the owner's word (see Deploy) |
-| status | `.\one-armed-cake.ps1 status`: read-only over `ssh homenet`. Services, profile, CAKE stats per tin, and each installed file against this checkout. Logs: `ssh homenet journalctl -u router-shaper -u netmon -n 50` |
+| status | `.\one-armed-cake.ps1 status`: read-only, over ssh. Services, profile, CAKE stats per tin, and each installed file against this checkout |
 | measure | `tools/exp.py` (experiment driver), `tools/capan.py` (capture analyser), `tools/valcap.ps1` (admin, pktmon): these load the house's line or capture traffic, so they run only when the owner asks ([docs/measurement.md](docs/measurement.md)) |
 
 ## Live
 
-- **The box:** `ssh homenet` (192.168.1.2, Debian 13, key-only, passwordless sudo). Every device
-  in the house reaches the internet through it.
-  - `router-shaper.service` runs `/usr/local/sbin/router-shaper`, config `/etc/router-shaper.conf`
-    (`PROFILE=max`, `PORT_FORWARDS`, `GAME_RELAY`). It owns nft `table ip one_armed_cake`.
-  - `dnsmasq` serves the house's DHCP from `/etc/dnsmasq.d/router.conf` (hand-written, not the
-    installer's `one-armed-cake.conf`). The ISP router's DHCP is off.
-  - `netmon.service`: the dashboard, Bun, `/opt/netmon`, http://192.168.1.2/ on port 80.
-  - `netmon-tunnel.service`: reverse SSH tunnel to empire for the public view.
-- **empire:** `homenet-echo.service` (UDP echo on 5201, the dashboard's latency probe) and
-  `netmon-relay.service` (127.0.0.1:3091) behind nginx at https://homenet.v15.studio.
-- **Main equals live** (2026-12-05): every file the installer puts on the box matches main,
-  including `GAME_RELAY` (taken from the box) and the redesigned dashboard (from the tag
-  `archive/dashboard-redesign`). `status` shows `same` for each; a `DIFFERS` means someone
-  changed the box or main since.
-- An agent never starts, stops, restarts, reconfigures or reinstalls anything on the box or on
-  empire. Read-only inspection over ssh is fine.
+The box is the household's gateway, so every device in the house reaches the internet through it.
+Its address, services and deploy route are in `CLAUDE.local.md`, which is not in the repo.
+
+- An agent never starts, stops, restarts, reconfigures or reinstalls anything on the box or on the
+  relay server. Read-only inspection is fine.
+- Main should equal what the box runs: `status` shows `same` for each installed file, and a
+  `DIFFERS` means someone changed the box or main since.
 
 ## Verification
 
@@ -55,14 +46,11 @@ never run as part of a check.
 
 ## Deploy
 
-One route: `.\one-armed-cake.ps1 deploy -Confirm` (args go to `install.sh`, e.g. `--dry-run`). It
-pipes `git archive HEAD` to the box, unpacks it in `/tmp` (tmpfs) and runs
-`sudo /tmp/one-armed-cake/install.sh`, which keeps the existing `/etc/router-shaper.conf` and,
-without `--dhcp`, leaves dnsmasq alone. Never pass `--dhcp` here: the box's DHCP is the
-hand-written `router.conf`, and `--dhcp` would add a second dnsmasq config beside it. Without `-Confirm` it prints a warning and stops. It needs
-the owner's word every time: a bad install takes the whole house offline. Check it landed with
-`.\one-armed-cake.ps1 status` (files `same`, services `active`) and the dashboard. If the box
-dies, the fix is to re-enable the ISP router's DHCP ([docs/operations.md](docs/operations.md)).
+One route: `.\one-armed-cake.ps1 deploy -Confirm` (args go to `install.sh`, e.g. `--dry-run`).
+Without `-Confirm` it prints a warning and stops. It needs the owner's word every time: a bad
+install takes the whole house offline. Check it landed with `.\one-armed-cake.ps1 status` and the
+dashboard. If the box dies, the fix is to re-enable the ISP router's DHCP
+([docs/operations.md](docs/operations.md)).
 
 ## Conventions
 
@@ -80,7 +68,7 @@ dies, the fix is to re-enable the ISP router's DHCP ([docs/operations.md](docs/o
 
 Each of these needs the owner's explicit word:
 
-- Anything that changes the box or empire: deploys, config edits, service restarts, `router-shaper profile`.
+- Anything that changes the box or the relay server: deploys, config edits, service restarts, `router-shaper profile`.
 - **Shaping stays on eth0 egress, not ingress.** Ingress runs before NAT is reversed, so hosts are
   invisible. Egress splits by destination into `ifb-down` and `ifb-up`.
 - **`nat` on ifb-up, `nonat` on ifb-down.** Without `nat`, CAKE sees the whole LAN as one host.
@@ -106,4 +94,3 @@ Each of these needs the owner's explicit word:
 - [docs/public.md](docs/public.md): the public read-only view
 - [docs/research/](docs/research/): gaming vs max on today's line, the cap sweep plan
 - [paper/paper.pdf](paper/paper.pdf), source `paper/paper.tex`
-- Workspace standard: `~/projects/WORKFLOW.md`

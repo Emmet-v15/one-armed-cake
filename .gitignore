@@ -12,3 +12,5 @@ __pycache__/
 # local experiment output (curated data lives in data/)
 /results-*.jsonl
 /cap.txt
+# the owner's own machines
+CLAUDE.local.md
